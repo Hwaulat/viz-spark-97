@@ -88,7 +88,7 @@ const SelectInput = forwardRef<
         isClearable={hideClear ? false : true}
         unstyled
         menuPosition="absolute"
-        menuPortalTarget={document.body}
+        menuPortalTarget={typeof document !== 'undefined' ? document.body : undefined}
         menuShouldScrollIntoView={false}
         closeMenuOnSelect={!props.isMulti}
         defaultValue={defaultValue}

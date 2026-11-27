@@ -42,27 +42,39 @@ export const BOILER_GAS = {
 export const ENERGY_PRICE_PER_KWH = 1500; // Rp per kWh
 export const GAS_PRICE_PER_MMBTU = 85000; // Rp per MMBTU
 
-export const BOILER_LOG_HISTORY: Record<string, { on: string; off: string; totalDuration: string }[]> = {
+export type BoilerLogStatusType = "fire-burner" | "motor-pump";
+
+export interface BoilerLogEntry {
+  status: BoilerLogStatusType;
+  on: string;
+  off: string;
+  totalDuration: string;
+}
+
+export const BOILER_LOG_HISTORY: Record<string, BoilerLogEntry[]> = {
   "Boiler 1": [
-    { on: "11 August 2026, 06:12", off: "11 August 2026, 16:42", totalDuration: "10h 30m" },
-    { on: "10 August 2026, 05:45", off: "10 August 2026, 17:15", totalDuration: "11h 30m" },
-    { on: "9 August 2026, 06:00", off: "9 August 2026, 16:00", totalDuration: "10h 00m" },
-    { on: "8 August 2026, 06:30", off: "8 August 2026, 17:00", totalDuration: "10h 30m" },
-    { on: "7 August 2026, 05:50", off: "7 August 2026, 16:20", totalDuration: "10h 30m" },
+    { status: "fire-burner", on: "11 August 2026, 06:12", off: "11 August 2026, 08:35", totalDuration: "2h 23m" },
+    { status: "motor-pump", on: "11 August 2026, 06:10", off: "11 August 2026, 08:35", totalDuration: "2h 25m" },
+    { status: "fire-burner", on: "10 August 2026, 05:45", off: "10 August 2026, 17:15", totalDuration: "11h 30m" },
+    { status: "motor-pump", on: "10 August 2026, 05:42", off: "10 August 2026, 17:18", totalDuration: "11h 36m" },
+    { status: "fire-burner", on: "9 August 2026, 06:00", off: "9 August 2026, 16:00", totalDuration: "10h 00m" },
+    { status: "motor-pump", on: "9 August 2026, 05:55", off: "9 August 2026, 16:05", totalDuration: "10h 10m" },
   ],
   "Boiler 2": [
-    { on: "11 August 2026, 07:45", off: "11 August 2026, 13:24", totalDuration: "5h 39m" },
-    { on: "10 August 2026, 08:00", off: "10 August 2026, 14:30", totalDuration: "6h 30m" },
-    { on: "9 August 2026, 07:30", off: "9 August 2026, 13:00", totalDuration: "5h 30m" },
-    { on: "8 August 2026, 08:15", off: "8 August 2026, 14:45", totalDuration: "6h 30m" },
-    { on: "7 August 2026, 07:00", off: "7 August 2026, 12:30", totalDuration: "5h 30m" },
+    { status: "fire-burner", on: "11 August 2026, 13:24", off: "11 August 2026, 14:10", totalDuration: "0h 46m" },
+    { status: "motor-pump", on: "11 August 2026, 07:40", off: "11 August 2026, 08:28", totalDuration: "0h 48m" },
+    { status: "fire-burner", on: "10 August 2026, 08:00", off: "10 August 2026, 14:30", totalDuration: "6h 30m" },
+    { status: "motor-pump", on: "10 August 2026, 07:55", off: "10 August 2026, 14:35", totalDuration: "6h 40m" },
+    { status: "fire-burner", on: "9 August 2026, 07:30", off: "9 August 2026, 13:00", totalDuration: "5h 30m" },
+    { status: "motor-pump", on: "9 August 2026, 07:25", off: "9 August 2026, 13:05", totalDuration: "5h 40m" },
   ],
   "Boiler 3": [
-    { on: "11 August 2026, 05:58", off: "11 August 2026, 17:10", totalDuration: "11h 12m" },
-    { on: "10 August 2026, 06:10", off: "10 August 2026, 17:30", totalDuration: "11h 20m" },
-    { on: "9 August 2026, 05:45", off: "9 August 2026, 16:55", totalDuration: "11h 10m" },
-    { on: "8 August 2026, 06:00", off: "8 August 2026, 17:00", totalDuration: "11h 00m" },
-    { on: "7 August 2026, 05:30", off: "7 August 2026, 16:40", totalDuration: "11h 10m" },
+    { status: "fire-burner", on: "11 August 2026, 05:58", off: "11 August 2026, 10:13", totalDuration: "4h 15m" },
+    { status: "motor-pump", on: "11 August 2026, 05:50", off: "11 August 2026, 10:13", totalDuration: "4h 23m" },
+    { status: "fire-burner", on: "10 August 2026, 06:10", off: "10 August 2026, 17:30", totalDuration: "11h 20m" },
+    { status: "motor-pump", on: "10 August 2026, 06:05", off: "10 August 2026, 17:35", totalDuration: "11h 30m" },
+    { status: "fire-burner", on: "9 August 2026, 05:45", off: "9 August 2026, 16:55", totalDuration: "11h 10m" },
+    { status: "motor-pump", on: "9 August 2026, 05:40", off: "9 August 2026, 17:00", totalDuration: "11h 20m" },
   ],
 };
 
@@ -483,3 +495,61 @@ export function ovenElecYearlyTrend(baseKw: number, baseVolt: number = 380) {
     return { time: m, amp: +amp.toFixed(1), volt: +volt.toFixed(1), kw: +kw.toFixed(1), kvar: +kvar.toFixed(1), pf: +pf.toFixed(2), kwh: +(kw * 24 * 30).toFixed(0), kvarh: +(kvar * 24 * 30).toFixed(0), gas: +gas.toFixed(0), temp1: +temp1.toFixed(1), temp2: +temp2.toFixed(1), pressure: +pressure.toFixed(2) };
   });
 }
+
+export type OvenCedKey = "oven-1" | "oven-2";
+
+export interface OvenCedZoneDef {
+  name: string;
+  val: string;
+  limit: [number, number];
+  showStandard: boolean;
+}
+
+export const OVEN_CED_SHARED = {
+  baseKw: 60,
+  baseVolt: 385,
+  gasFlow: "185",
+  timeOn: "06:00",
+  timeOff: "--:--",
+  totalDuration: "8h 15m",
+  running: true,
+  kwh: "165",
+};
+
+export const OVEN_CED_CONFIG: Record<
+  OvenCedKey,
+  {
+    label: string;
+    tempOffset: number;
+    amp: { min: string; act: string; max: string };
+    zones: OvenCedZoneDef[];
+  }
+> = {
+  "oven-1": {
+    label: "Oven 1",
+    tempOffset: 0,
+    amp: { min: "140", act: "155", max: "170" },
+    zones: [
+      { name: "SUPPLY 1", val: "182.0", limit: [180, 190], showStandard: true },
+      { name: "RETURN 1", val: "179.0", limit: [180, 190], showStandard: false },
+      { name: "SUPPLY 2", val: "180.5", limit: [180, 190], showStandard: true },
+      { name: "RETURN 2", val: "181.2", limit: [180, 190], showStandard: false },
+      { name: "SUPPLY 3", val: "178.5", limit: [180, 190], showStandard: true },
+      { name: "RETURN 3", val: "183.0", limit: [180, 190], showStandard: false },
+    ],
+  },
+  "oven-2": {
+    label: "Oven 2",
+    tempOffset: 1.8,
+    amp: { min: "132", act: "148", max: "165" },
+    zones: [
+      { name: "No.1", val: "184.2", limit: [180, 190], showStandard: true },
+      { name: "No.2", val: "182.8", limit: [180, 190], showStandard: true },
+      { name: "TDC", val: "181.5", limit: [180, 190], showStandard: true },
+      { name: "TDH", val: "185.0", limit: [180, 190], showStandard: true },
+      { name: "TDR 111", val: "180.4", limit: [180, 190], showStandard: true },
+      { name: "TDC 111", val: "183.1", limit: [180, 190], showStandard: true },
+      { name: "TDH 111", val: "182.6", limit: [180, 190], showStandard: true },
+    ],
+  },
+};

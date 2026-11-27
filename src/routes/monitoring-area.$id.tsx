@@ -5,13 +5,14 @@ import { Search } from "@/components/ui/search";
 import { SelectInput } from "@/components/ui/select-input";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { BOILERS, BOILER_GAS, BOILER_USAGE_HISTORY, BOILER_LOG_HISTORY, ENERGY_PRICE_PER_KWH, GAS_PRICE_PER_MMBTU, LINE_TRACKING_STATIONS, LINE_TRACKING_ZONES, PROCESS_DETAIL_STATIONS, ovenElecDailyTrend, ovenElecMonthlyTrend, ovenElecYearlyTrend } from "@/lib/mock-data";
+import { BOILERS, BOILER_GAS, BOILER_USAGE_HISTORY, BOILER_LOG_HISTORY, type BoilerLogStatusType, ENERGY_PRICE_PER_KWH, GAS_PRICE_PER_MMBTU, LINE_TRACKING_STATIONS, LINE_TRACKING_ZONES, PROCESS_DETAIL_STATIONS, OVEN_CED_SHARED, OVEN_CED_CONFIG, type OvenCedKey, ovenElecDailyTrend, ovenElecMonthlyTrend, ovenElecYearlyTrend } from "@/lib/mock-data";
 import { Panel, StatusDot, ValueDisplay } from "@/components/panel";
 import { Tabs } from "@/components/tabs";
 import { StatCardGrid } from "@/components/stat-card";
+import { OvenCedLayoutDialogContent } from "@/components/oven-ced-layout-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs as RawTabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogTrigger, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Table, THead, TBody, Th, Tr, Td } from "@/components/ui/table";
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, ReferenceLine, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import LineTrackingPng from "@/assets/Line Tracking.png";
@@ -24,7 +25,6 @@ import Boiler1Png from "@/assets/Boiler 1.png";
 import Boiler2Png from "@/assets/Boiler 2.png";
 import Boiler3Png from "@/assets/Boiler 3.png";
 import DenahPng from "@/assets/Denah.png";
-import OvenCEDLayoutPng from "@/assets/Oven-CED-Layout.png";
 
 export const Route = createFileRoute("/monitoring-area/$id")({
   head: ({ params }) => ({
@@ -57,53 +57,6 @@ const NEW_LOG_HISTORY = [
 ];
 
 
-
-type OvenCedKey = "oven-1" | "oven-2";
-
-const OVEN_CED_SHARED = {
-  baseKw: 60,
-  baseVolt: 385,
-  gasFlow: "185",
-  timeOn: "06:00",
-  timeOff: "--:--",
-  totalDuration: "8h 15m",
-  running: true,
-  kwh: "165",
-};
-
-const OVEN_CED_CONFIG: Record<OvenCedKey, {
-  label: string;
-  tempOffset: number;
-  amp: { min: string; act: string; max: string };
-  zones: { name: string; val: string; limit: [number, number]; isSupply: boolean }[];
-}> = {
-  "oven-1": {
-    label: "Oven 1",
-    tempOffset: 0,
-    amp: { min: "140", act: "155", max: "170" },
-    zones: [
-      { name: "SUPPLY 1", val: "182.0", limit: [180, 190], isSupply: true },
-      { name: "RETURN 1", val: "179.0", limit: [180, 190], isSupply: false },
-      { name: "SUPPLY 2", val: "180.5", limit: [180, 190], isSupply: true },
-      { name: "RETURN 2", val: "181.2", limit: [180, 190], isSupply: false },
-      { name: "SUPPLY 3", val: "178.5", limit: [180, 190], isSupply: true },
-      { name: "RETURN 3", val: "183.0", limit: [180, 190], isSupply: false },
-    ],
-  },
-  "oven-2": {
-    label: "Oven 2",
-    tempOffset: 1.8,
-    amp: { min: "132", act: "148", max: "165" },
-    zones: [
-      { name: "SUPPLY 1", val: "184.2", limit: [180, 190], isSupply: true },
-      { name: "RETURN 1", val: "181.5", limit: [180, 190], isSupply: false },
-      { name: "SUPPLY 2", val: "182.8", limit: [180, 190], isSupply: true },
-      { name: "RETURN 2", val: "180.4", limit: [180, 190], isSupply: false },
-      { name: "SUPPLY 3", val: "181.0", limit: [180, 190], isSupply: true },
-      { name: "RETURN 3", val: "182.6", limit: [180, 190], isSupply: false },
-    ],
-  },
-};
 
 function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedTab?: OvenCedKey }) {
   const [timeFilter, setTimeFilter] = useState<"daily" | "monthly" | "yearly">("daily");
@@ -157,25 +110,38 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
 
   const chartData = useMemo(() => {
     const ampAct = parseFloat(cedConfig.amp.act);
+    const isOven2 = id === "oven-ced" && ovenCedTab === "oven-2";
     return data.map((d: any, idx: number) => {
-      const offset = id === "oven-ced" ? cedConfig.tempOffset : 0;
       const wave = (shift: number) => Math.sin((idx + shift) / 2) * 0.8;
       const ampVal = id === "oven-ced"
         ? +(ampAct + Math.sin(idx / 2.2) * 6 + Math.cos(idx / 1.3) * 3).toFixed(1)
         : d.amp;
+      if (isOven2) {
+        const zoneTemp = (zoneIdx: number) => +(parseFloat(cedConfig.zones[zoneIdx]?.val || "180") + wave(zoneIdx + 1) + Math.cos((idx + zoneIdx) / 3) * 0.6).toFixed(1);
+        return {
+          ...d,
+          amp: ampVal,
+          temp1: zoneTemp(0),
+          temp2: zoneTemp(1),
+          temp3: zoneTemp(2),
+          temp4: zoneTemp(3),
+          temp5: zoneTemp(4),
+          temp6: zoneTemp(5),
+          temp7: zoneTemp(6),
+          temp1Min, temp1Max, temp2Min, temp2Max, pressureMin, pressureMax, tempMin, tempMax
+        };
+      }
       return {
         ...d,
         amp: ampVal,
-        temp1: +(d.temp1 + offset).toFixed(1),
-        temp2: +(d.temp2 + offset).toFixed(1),
-        temp3: d.temp3 || +(d.temp1 + offset + wave(1)).toFixed(1),
-        temp4: d.temp4 || +(d.temp2 + offset + wave(2)).toFixed(1),
-        temp5: d.temp5 || +(d.temp1 + offset + wave(3)).toFixed(1),
-        temp6: d.temp6 || +(d.temp2 + offset + wave(4)).toFixed(1),
+        temp3: d.temp3 || +(d.temp1 + wave(1)).toFixed(1),
+        temp4: d.temp4 || +(d.temp2 + wave(2)).toFixed(1),
+        temp5: d.temp5 || +(d.temp1 + wave(3)).toFixed(1),
+        temp6: d.temp6 || +(d.temp2 + wave(4)).toFixed(1),
         temp1Min, temp1Max, temp2Min, temp2Max, pressureMin, pressureMax, tempMin, tempMax
       };
     });
-  }, [data, id, cedConfig.tempOffset, cedConfig.amp.act, temp1Min, temp1Max, temp2Min, temp2Max, pressureMin, pressureMax, tempMin, tempMax]);
+  }, [data, id, ovenCedTab, cedConfig, temp1Min, temp1Max, temp2Min, temp2Max, pressureMin, pressureMax, tempMin, tempMax]);
 
   return (
     <div className="animate-in fade-in duration-300 p-4 xl:p-6 space-y-8">
@@ -360,7 +326,7 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
       {id === "oven-ced" && (
         <div className="mb-6">
           <StatCardGrid
-            columns={7}
+            columns={ovenCedTab === "oven-1" ? 7 : 8}
             items={[
               {
                 title: "AMPERE",
@@ -386,7 +352,7 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
                       <span className={`font-mono font-bold text-2xl xl:text-[22px] 2xl:text-3xl ${parseFloat(t.val) < t.limit[0] || parseFloat(t.val) > t.limit[1] ? 'text-destructive' : 'text-emerald-500'}`}>{t.val}</span>
                       <span className="text-sm text-muted-foreground font-normal">°C</span>
                     </div>
-                    {t.isSupply && (
+                    {t.showStandard && (
                       <div className="flex gap-3 text-[10px] font-mono font-semibold items-center">
                         <span className="text-blue-500/90">Standard: {standard}°C</span>
                       </div>
@@ -520,7 +486,10 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
               <h2 className="text-xl font-bold tracking-tight text-foreground">Temperature Trend</h2>
               {id === "oven-ced" && (
                 <div className="flex bg-gray-100 dark:bg-gray-700/60 rounded-xl p-1 h-auto shrink-0">
-                  {([{ label: "Supply 1", value: "temp1" }, { label: "Supply 2", value: "temp3" }, { label: "Supply 3", value: "temp5" }] as const).map((t) => (
+                  {(ovenCedTab === "oven-1"
+                    ? ([{ label: "Supply 1", value: "temp1" }, { label: "Supply 2", value: "temp3" }, { label: "Supply 3", value: "temp5" }] as const)
+                    : ([{ label: "No.1 & No.2", value: "temp1" }, { label: "TDC & TDH", value: "temp3" }, { label: "111 Loop", value: "temp5" }] as const)
+                  ).map((t) => (
                     <button
                       key={t.value}
                       onClick={() => setTempTab(t.value as any)}
@@ -575,21 +544,29 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
                 <LineChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                   <XAxis dataKey="time" stroke="hsl(var(--muted-foreground))" fontSize={11} tickMargin={8} />
-                  {id === "oven-ced" && <YAxis yAxisId="left" stroke="hsl(var(--muted-foreground))" fontSize={11} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(val) => val.toFixed(0)} label={{ value: 'Supply (°C)', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#ef4444', fontSize: 12, fontWeight: 600 } }} />}
-                  {id === "oven-ced" && <YAxis yAxisId="right" orientation="right" stroke="hsl(var(--muted-foreground))" fontSize={11} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(val) => val.toFixed(0)} label={{ value: 'Return (°C)', angle: 90, position: 'insideRight', style: { textAnchor: 'middle', fill: '#10b981', fontSize: 12, fontWeight: 600 } }} />}
-                  {id !== "oven-ced" && <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(val) => val.toFixed(0)} label={{ value: '°C', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#ef4444', fontSize: 12, fontWeight: 600 } }} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && <YAxis yAxisId="left" stroke="hsl(var(--muted-foreground))" fontSize={11} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(val) => val.toFixed(0)} label={{ value: 'Supply (°C)', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#ef4444', fontSize: 12, fontWeight: 600 } }} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && <YAxis yAxisId="right" orientation="right" stroke="hsl(var(--muted-foreground))" fontSize={11} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(val) => val.toFixed(0)} label={{ value: 'Return (°C)', angle: 90, position: 'insideRight', style: { textAnchor: 'middle', fill: '#10b981', fontSize: 12, fontWeight: 600 } }} />}
+                  {(id !== "oven-ced" || ovenCedTab === "oven-2") && <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(val) => val.toFixed(0)} label={{ value: '°C', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#ef4444', fontSize: 12, fontWeight: 600 } }} />}
                   <Tooltip
                     contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: '8px' }}
                     itemStyle={{ color: 'hsl(var(--foreground))' }}
                   />
                   <Legend iconType="circle" wrapperStyle={{ fontSize: '11px' }} />
-                  {id === "oven-ced" && tempTab === "temp1" && <Line yAxisId="left" type="monotone" dataKey="temp1" name="Supply 1 (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
-                  {id === "oven-ced" && tempTab === "temp1" && <Line yAxisId="right" type="monotone" dataKey="temp2" name="Return 1 (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
-                  {id === "oven-ced" && tempTab === "temp3" && <Line yAxisId="left" type="monotone" dataKey="temp3" name="Supply 2 (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
-                  {id === "oven-ced" && tempTab === "temp3" && <Line yAxisId="right" type="monotone" dataKey="temp4" name="Return 2 (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
-                  {id === "oven-ced" && tempTab === "temp5" && <Line yAxisId="left" type="monotone" dataKey="temp5" name="Supply 3 (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
-                  {id === "oven-ced" && tempTab === "temp5" && <Line yAxisId="right" type="monotone" dataKey="temp6" name="Return 3 (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
-                  {id === "oven-ced" && <ReferenceLine yAxisId="left" y={standard} stroke="#3b82f6" strokeDasharray="5 5" strokeWidth={1.5} label={{ position: 'insideTopRight', value: `Standard (${standard}°C)`, fill: '#3b82f6', fontSize: 11, fontWeight: 600 }} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && tempTab === "temp1" && <Line yAxisId="left" type="monotone" dataKey="temp1" name="Supply 1 (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && tempTab === "temp1" && <Line yAxisId="right" type="monotone" dataKey="temp2" name="Return 1 (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && tempTab === "temp3" && <Line yAxisId="left" type="monotone" dataKey="temp3" name="Supply 2 (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && tempTab === "temp3" && <Line yAxisId="right" type="monotone" dataKey="temp4" name="Return 2 (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && tempTab === "temp5" && <Line yAxisId="left" type="monotone" dataKey="temp5" name="Supply 3 (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && tempTab === "temp5" && <Line yAxisId="right" type="monotone" dataKey="temp6" name="Return 3 (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-1" && <ReferenceLine yAxisId="left" y={standard} stroke="#3b82f6" strokeDasharray="5 5" strokeWidth={1.5} label={{ position: 'insideTopRight', value: `Standard (${standard}°C)`, fill: '#3b82f6', fontSize: 11, fontWeight: 600 }} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-2" && tempTab === "temp1" && <Line type="monotone" dataKey="temp1" name="No.1 (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-2" && tempTab === "temp1" && <Line type="monotone" dataKey="temp2" name="No.2 (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-2" && tempTab === "temp3" && <Line type="monotone" dataKey="temp3" name="TDC (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-2" && tempTab === "temp3" && <Line type="monotone" dataKey="temp4" name="TDH (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-2" && tempTab === "temp5" && <Line type="monotone" dataKey="temp5" name="TDR 111 (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-2" && tempTab === "temp5" && <Line type="monotone" dataKey="temp6" name="TDC 111 (°C)" stroke="#10b981" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-2" && tempTab === "temp5" && <Line type="monotone" dataKey="temp7" name="TDH 111 (°C)" stroke="#f59e0b" strokeWidth={2} dot={false} />}
+                  {id === "oven-ced" && ovenCedTab === "oven-2" && <ReferenceLine y={standard} stroke="#3b82f6" strokeDasharray="5 5" strokeWidth={1.5} label={{ position: 'insideTopRight', value: `Standard (${standard}°C)`, fill: '#3b82f6', fontSize: 11, fontWeight: 600 }} />}
                   {id !== "oven-ced" && <Line type="monotone" dataKey={(id === "oven-sealing" || id === "oven-topcoat") ? tempTab : "temp1"} name="Temperature (°C)" stroke="#ef4444" strokeWidth={2} dot={false} />}
                   {(id === "oven-sealing" || id === "oven-topcoat") && <ReferenceLine y={standard} stroke="#3b82f6" strokeDasharray="5 5" strokeWidth={1.5} label={{ position: 'insideTopRight', value: `Standard (${standard}°C)`, fill: '#3b82f6', fontSize: 11, fontWeight: 600 }} />}
                   {id !== "oven-ced" && id !== "oven-sealing" && id !== "oven-topcoat" && <Line type="monotone" dataKey="tempMin" name="Min" stroke="#ef4444" strokeDasharray="3 3" strokeWidth={1.5} opacity={0.6} dot={false} />}
@@ -638,6 +615,9 @@ const MINUTE_DATA = Array.from({ length: 30 }, (_, i) => {
     temp2_b2: +(205 + Math.random() * 20).toFixed(1),
     temp1_b3: +(202 + Math.random() * 20).toFixed(1),
     temp2_b3: +(212 + Math.random() * 20).toFixed(1),
+    amp_b1: +(13 + Math.random() * 4).toFixed(1),
+    amp_b2: +(12 + Math.random() * 4).toFixed(1),
+    amp_b3: +(14 + Math.random() * 4).toFixed(1),
     pressure: +(5 + Math.random() * 2).toFixed(2),
     energy: +(50 + Math.random() * 10).toFixed(1),
     gas: +(30 + Math.random() * 5).toFixed(1),
@@ -991,13 +971,18 @@ function StationDetailContent({ tabKey }: { tabKey: string }) {
 
 function MonitoringAreaDetails() {
   const [historicalBoilerTab, setHistoricalBoilerTab] = useState("Boiler 1");
+  const [historicalBoilerMetric, setHistoricalBoilerMetric] = useState<"temperature" | "ampere">("temperature");
   const { id } = Route.useParams();
   const [activeTab, setActiveTab] = useState("Boiler Monitoring");
   const [lineTrackingTab, setLineTrackingTab] = useState("Line Tracking");
   const [timeFilter, setTimeFilter] = useState<"daily" | "monthly" | "yearly">("daily");
   const [processDetailTab, setProcessDetailTab] = useState("pre-degreasing");
   const [logHistoryTab, setLogHistoryTab] = useState("Boiler 1");
+  const [logHistoryStatusFilter, setLogHistoryStatusFilter] = useState<"all" | BoilerLogStatusType>("all");
+  const [logHistorySearch, setLogHistorySearch] = useState("");
   const [ovenCedTab, setOvenCedTab] = useState<OvenCedKey>("oven-1");
+  const [layoutDialogOpen, setLayoutDialogOpen] = useState(false);
+  const [layoutDialogTab, setLayoutDialogTab] = useState<OvenCedKey>("oven-1");
   const [histEnergyPrice, setHistEnergyPrice] = useState(ENERGY_PRICE_PER_KWH.toString());
   const [histGasPrice, setHistGasPrice] = useState(GAS_PRICE_PER_MMBTU.toString());
 
@@ -1058,38 +1043,20 @@ function MonitoringAreaDetails() {
                 </TabsTrigger>
               </TabsList>
             </RawTabs>
-            <Dialog>
+            <Dialog
+              open={layoutDialogOpen}
+              onOpenChange={(open) => {
+                setLayoutDialogOpen(open);
+                if (open) setLayoutDialogTab(ovenCedTab);
+              }}
+            >
               <DialogTrigger asChild>
                 <button className="flex items-center gap-1.5 rounded-lg border border-blue-500 bg-blue-500 px-3 py-1.5 shadow-sm hover:bg-blue-600 transition-colors text-sm font-medium text-white">
                   <Eye className="h-4 w-4" /> Layout Diagram
                 </button>
               </DialogTrigger>
               <DialogContent className="max-w-[90vw] lg:max-w-[1200px] w-full p-6 bg-background border-border">
-                <DialogHeader>
-                  <DialogTitle>Oven CED ({OVEN_CED_CONFIG[ovenCedTab].label}) - Layout Diagram & Temperatures</DialogTitle>
-                </DialogHeader>
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-2">
-                    <h3 className="font-semibold text-xs text-muted-foreground uppercase tracking-widest">Temperature Summary</h3>
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                      {OVEN_CED_CONFIG[ovenCedTab].zones.map(t => {
-                        const valNum = parseFloat(t.val);
-                        return (
-                          <div key={t.name} className="rounded-lg bg-secondary/50 p-2 border border-border/50 flex flex-col items-center justify-center text-center">
-                            <span className="text-[9px] uppercase tracking-widest text-muted-foreground mb-0.5">{t.name}</span>
-                            <div className="flex items-baseline gap-0.5">
-                              <span className={`text-lg font-bold font-mono ${valNum >= t.limit[0] && valNum <= t.limit[1] ? "text-emerald-500" : "text-destructive"}`}>{t.val}</span>
-                              <span className="text-[9px] text-muted-foreground">°C</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="bg-black/90 p-2 rounded-lg flex items-center justify-center border border-zinc-800">
-                    <img src={OvenCEDLayoutPng} alt="Oven CED Layout Diagram" className="w-full h-auto max-h-[60vh] object-contain rounded" />
-                  </div>
-                </div>
+                <OvenCedLayoutDialogContent activeTab={layoutDialogTab} onTabChange={setLayoutDialogTab} />
               </DialogContent>
             </Dialog>
           </div>
@@ -1230,29 +1197,59 @@ function MonitoringAreaDetails() {
                           </div>
 
                           {/* Details underneath the tank */}
-                          <div className="mt-5 w-full space-y-3 bg-secondary/20 p-4 rounded-lg border border-border/50 shadow-sm">
-                            <div className="flex flex-col text-sm border-b border-border/40 pb-3">
-                              <div className="flex justify-between items-center mb-2">
-                                <span className="font-semibold text-muted-foreground">Boiler Status</span>
-                                <span className={`font-mono text-[10px] px-2 py-0.5 rounded font-bold tracking-wider ${b.running ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground'}`}>{b.running ? "ON" : "OFF"}</span>
-                              </div>
-                              <div className="flex justify-between text-xs mt-1 bg-background/50 rounded-lg p-2 border border-border/30">
-                                <div className="flex flex-col gap-1.5 text-muted-foreground">
-                                  <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider"><Power className="h-3.5 w-3.5 text-emerald-500" /> ON</span>
-                                  <span className="text-foreground font-mono font-bold text-lg">{b.onTime}</span>
+                          <div className="mt-5 w-full grid grid-cols-2 gap-3 bg-secondary/20 p-3 rounded-lg border border-border/50 shadow-sm">
+                            {[
+                              {
+                                title: "Fire Burner Status",
+                                active: b.fireBurner,
+                                onTime: b.burnerOnTime,
+                                offTime: b.burnerOffTime,
+                                duration: b.burnerDuration,
+                                badgeClass: b.fireBurner
+                                  ? "bg-orange-500/20 text-orange-600 dark:text-orange-400"
+                                  : "bg-muted text-muted-foreground",
+                                durationClass: "text-orange-500 dark:text-orange-400",
+                                onIcon: <Flame className="h-3 w-3 text-orange-500 shrink-0" />,
+                                offIcon: <Flame className="h-3 w-3 text-muted-foreground shrink-0" />,
+                              },
+                              {
+                                title: "Motor Pump Status",
+                                active: b.motorPump,
+                                onTime: b.pumpOnTime,
+                                offTime: b.pumpOffTime,
+                                duration: b.pumpDuration,
+                                badgeClass: b.motorPump
+                                  ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                  : "bg-muted text-muted-foreground",
+                                durationClass: "text-primary",
+                                onIcon: <Power className="h-3 w-3 text-emerald-500 shrink-0" />,
+                                offIcon: <Power className="h-3 w-3 text-destructive shrink-0" />,
+                              },
+                            ].map((statusItem) => (
+                              <div key={statusItem.title} className="flex flex-col justify-between text-sm first:border-r first:border-border/40 first:pr-3 min-w-0">
+                                <div className="flex justify-between items-center gap-1 mb-2">
+                                  <span className="font-semibold text-muted-foreground text-[11px] leading-tight">{statusItem.title}</span>
+                                  <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded font-bold tracking-wider shrink-0 ${statusItem.badgeClass}`}>
+                                    {statusItem.active ? "ON" : "OFF"}
+                                  </span>
                                 </div>
-                                <div className="w-px bg-border/50 my-1" />
-                                <div className="flex flex-col gap-1.5 text-muted-foreground">
-                                  <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider"><Power className="h-3.5 w-3.5 text-destructive" /> OFF</span>
-                                  <span className="text-foreground font-mono font-bold text-lg">{b.offTime}</span>
+                                <div className="flex justify-between items-center text-xs mt-1 bg-background/50 rounded-lg p-2 border border-border/30 gap-1">
+                                  <div className="flex flex-col gap-1 text-muted-foreground min-w-0">
+                                    <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider">{statusItem.onIcon} ON</span>
+                                    <span className="text-foreground font-mono font-bold text-sm xl:text-base whitespace-nowrap">{statusItem.onTime}</span>
+                                  </div>
+                                  <div className="w-px self-stretch bg-border/50 my-0.5" />
+                                  <div className="flex flex-col gap-1 text-muted-foreground min-w-0">
+                                    <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider">{statusItem.offIcon} OFF</span>
+                                    <span className="text-foreground font-mono font-bold text-sm xl:text-base whitespace-nowrap">{statusItem.offTime}</span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-between gap-1 mt-2 pt-2 border-t border-border/30 text-[11px] xl:text-xs flex-wrap">
+                                  <span className="text-muted-foreground">Total Duration</span>
+                                  <span className={`font-mono font-semibold text-sm xl:text-base whitespace-nowrap ${statusItem.durationClass}`}>{statusItem.duration}</span>
                                 </div>
                               </div>
-                              <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/30 text-xs">
-                                <span className="text-muted-foreground">Total Duration</span>
-                                <span className="text-foreground font-mono font-semibold text-primary text-lg">{b.boilerDuration}</span>
-                              </div>
-                            </div>
-
+                            ))}
                           </div>
                         </div>
                       ))}
@@ -1265,68 +1262,122 @@ function MonitoringAreaDetails() {
                       </div>
                       {/* Search and Filters */}
                       <RawTabs value={logHistoryTab} onValueChange={setLogHistoryTab} className="w-full rounded-lg border border-border bg-card shadow-sm overflow-hidden">
-                        {/* Filter Bar: Search + Tabs + Date Range in one row */}
+                        {/* Filter Bar: Search + Tabs + Status Select + Date Range in one row */}
                         <div className="flex flex-col lg:flex-row items-center gap-4 px-4 py-3 bg-secondary/10 border-b border-border/50 w-full">
-                          <Search placeholder="Search" containerClassName="flex-1 w-full" />
-                          <TabsList className="bg-gray-100 dark:bg-gray-700/60 rounded-xl p-1 h-auto">
+                          <Search
+                            placeholder="Search"
+                            containerClassName="flex-1 w-full"
+                            value={logHistorySearch}
+                            onChange={(e) => setLogHistorySearch(e.target.value)}
+                          />
+                          <TabsList className="bg-gray-100 dark:bg-gray-700/60 rounded-xl p-1 h-auto shrink-0">
                             <TabsTrigger value="Boiler 1" className="text-gray-500 dark:text-gray-400 rounded-lg text-xs data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:hover:text-gray-300 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-800 data-[state=active]:text-gray-900 dark:data-[state=active]:text-white h-8 font-medium transition-colors">Boiler 1</TabsTrigger>
                             <TabsTrigger value="Boiler 2" className="text-gray-500 dark:text-gray-400 rounded-lg text-xs data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:hover:text-gray-300 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-800 data-[state=active]:text-gray-900 dark:data-[state=active]:text-white h-8 font-medium transition-colors">Boiler 2</TabsTrigger>
                             <TabsTrigger value="Boiler 3" className="text-gray-500 dark:text-gray-400 rounded-lg text-xs data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:hover:text-gray-300 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-800 data-[state=active]:text-gray-900 dark:data-[state=active]:text-white h-8 font-medium transition-colors">Boiler 3</TabsTrigger>
                           </TabsList>
-                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-background text-sm text-muted-foreground cursor-pointer hover:bg-secondary/20 transition-colors">
+                          <SelectInput
+                            datalist={[
+                              { label: "All Status", value: "all" },
+                              { label: "Fire Burner Status", value: "fire-burner" },
+                              { label: "Motor Pump Status", value: "motor-pump" },
+                            ]}
+                            defValue="all"
+                            placeholder="All Status"
+                            hideClear
+                            onChange={(val) => setLogHistoryStatusFilter((val as "all" | BoilerLogStatusType) ?? "all")}
+                            containerClassName="w-full lg:w-[200px] shrink-0"
+                          />
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-border bg-background text-sm text-muted-foreground cursor-pointer hover:bg-secondary/20 transition-colors h-[40px] whitespace-nowrap shrink-0">
                             <Calendar className="h-4 w-4" />
                             <span>dd/mm/yyyy - dd/mm/yyyy</span>
                           </div>
                         </div>
 
                         {/* Table Content per Boiler */}
-                        {["Boiler 1", "Boiler 2", "Boiler 3"].map((boilerName) => (
-                          <TabsContent key={boilerName} value={boilerName} className="mt-0">
-                            <Table freezeHeader={false}>
-                              <THead>
-                                <Tr noHover>
-                                  <Th sortable column="on">ON</Th>
-                                  <Th sortable column="off">OFF</Th>
-                                  <Th sortable column="totalDuration">TOTAL DURATION</Th>
-                                </Tr>
-                              </THead>
-                              <TBody>
-                                {(BOILER_LOG_HISTORY[boilerName as keyof typeof BOILER_LOG_HISTORY] || []).map((log, idx) => (
-                                  <Tr key={idx}>
-                                    <Td>{log.on}</Td>
-                                    <Td>{log.off}</Td>
-                                    <Td className="text-muted-foreground">{log.totalDuration}</Td>
-                                  </Tr>
-                                ))}
-                              </TBody>
-                            </Table>
+                        {["Boiler 1", "Boiler 2", "Boiler 3"].map((boilerName) => {
+                          const query = logHistorySearch.trim().toLowerCase();
+                          const filteredLogs = (BOILER_LOG_HISTORY[boilerName] || []).filter((log) => {
+                            const matchesStatus = logHistoryStatusFilter === "all" || log.status === logHistoryStatusFilter;
+                            const statusLabel = log.status === "fire-burner" ? "fire burner status" : "motor pump status";
+                            const matchesQuery =
+                              !query ||
+                              statusLabel.includes(query) ||
+                              log.on.toLowerCase().includes(query) ||
+                              log.off.toLowerCase().includes(query) ||
+                              log.totalDuration.toLowerCase().includes(query);
+                            return matchesStatus && matchesQuery;
+                          });
 
-                            {/* Pagination Footer */}
-                            <div className="flex items-center justify-between px-4 py-4 border-t border-border/60">
-                              <div className="flex items-center gap-4 text-sm text-muted-foreground font-medium">
-                                <div className="flex items-center gap-2">
-                                  <span>Rows per page</span>
-                                  <div className="flex items-center justify-between w-[60px] px-2 py-1.5 border border-border rounded-md bg-background cursor-pointer hover:bg-secondary/40 transition-colors">
-                                    <span>10</span>
-                                    <ChevronDown className="h-3 w-3 opacity-50" />
+                          return (
+                            <TabsContent key={boilerName} value={boilerName} className="mt-0">
+                              <Table freezeHeader={false}>
+                                <THead>
+                                  <Tr noHover>
+                                    <Th sortable column="status">STATUS</Th>
+                                    <Th sortable column="on">ON</Th>
+                                    <Th sortable column="off">OFF</Th>
+                                    <Th sortable column="totalDuration">TOTAL DURATION</Th>
+                                  </Tr>
+                                </THead>
+                                <TBody>
+                                  {filteredLogs.length === 0 ? (
+                                    <Tr noHover>
+                                      <Td colSpan={4} className="text-center text-muted-foreground py-6">
+                                        No log history entries match the selected filter.
+                                      </Td>
+                                    </Tr>
+                                  ) : (
+                                    filteredLogs.map((log, idx) => (
+                                      <Tr key={idx}>
+                                        <Td>
+                                          <span
+                                            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                              log.status === "fire-burner"
+                                                ? "bg-orange-500/15 text-orange-600 dark:text-orange-400"
+                                                : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                            }`}
+                                          >
+                                            {log.status === "fire-burner" ? "Fire Burner Status" : "Motor Pump Status"}
+                                          </span>
+                                        </Td>
+                                        <Td>{log.on}</Td>
+                                        <Td>{log.off}</Td>
+                                        <Td className="text-muted-foreground">{log.totalDuration}</Td>
+                                      </Tr>
+                                    ))
+                                  )}
+                                </TBody>
+                              </Table>
+
+                              {/* Pagination Footer */}
+                              <div className="flex items-center justify-between px-4 py-4 border-t border-border/60">
+                                <div className="flex items-center gap-4 text-sm text-muted-foreground font-medium">
+                                  <div className="flex items-center gap-2">
+                                    <span>Rows per page</span>
+                                    <div className="flex items-center justify-between w-[60px] px-2 py-1.5 border border-border rounded-md bg-background cursor-pointer hover:bg-secondary/40 transition-colors">
+                                      <span>10</span>
+                                      <ChevronDown className="h-3 w-3 opacity-50" />
+                                    </div>
                                   </div>
+                                  <span>
+                                    {filteredLogs.length > 0 ? `1–${filteredLogs.length}` : "0"} of {filteredLogs.length}
+                                  </span>
                                 </div>
-                                <span>1–10 of 2479</span>
+                                <div className="flex items-center gap-1">
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">«</button>
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">‹</button>
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md bg-[#1F5AA6] text-white text-sm font-semibold border border-[#1F5AA6]">1</button>
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">2</button>
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">3</button>
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">4</button>
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">5</button>
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">›</button>
+                                  <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">»</button>
+                                </div>
                               </div>
-                              <div className="flex items-center gap-1">
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">«</button>
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">‹</button>
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md bg-[#1F5AA6] text-white text-sm font-semibold border border-[#1F5AA6]">1</button>
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">2</button>
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">3</button>
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">4</button>
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">5</button>
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">›</button>
-                                <button className="w-8 h-8 flex items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-secondary/40 hover:text-foreground transition-colors text-sm font-medium">»</button>
-                              </div>
-                            </div>
-                          </TabsContent>
-                        ))}
+                            </TabsContent>
+                          );
+                        })}
                       </RawTabs>
                     </div>
                   </>
@@ -1466,43 +1517,82 @@ function MonitoringAreaDetails() {
                   <div className="space-y-6">
                     {/* Temperature & Pressure Trends */}
                     <div className="flex flex-col gap-6">
-                      {/* Temperature */}
+                      {/* Temperature / Ampere */}
                       <div className="rounded-xl border bg-card p-6 shadow-sm ml-4 mr-4">
                         <RawTabs value={historicalBoilerTab} onValueChange={setHistoricalBoilerTab} className="w-full">
                           <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
                             <div>
-                              <h2 className="text-xl font-bold tracking-tight text-foreground">Temperature Trends by Minute</h2>
-                              <p className="text-sm text-muted-foreground mt-1">Real-time temperature monitoring against standard limits.</p>
+                              <h2 className="text-xl font-bold tracking-tight text-foreground">
+                                {historicalBoilerMetric === "temperature" ? "Temperature Trends by Minute" : "Ampere Trends by Minute"}
+                              </h2>
+                              <p className="text-sm text-muted-foreground mt-1">
+                                {historicalBoilerMetric === "temperature"
+                                  ? "Real-time temperature monitoring against standard limits."
+                                  : "Real-time ampere monitoring against standard limits."}
+                              </p>
                             </div>
-                            <TabsList className="bg-gray-100 dark:bg-gray-700/60 rounded-xl p-1 h-auto">
-                              {["Boiler 1", "Boiler 2", "Boiler 3"].map(tab => (
-                                <TabsTrigger
-                                  key={tab}
-                                  value={tab}
-                                  className="text-gray-500 dark:text-gray-400 rounded-lg text-xs font-medium h-8 px-4 transition-colors data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:hover:text-gray-300 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-800 data-[state=active]:text-gray-900 dark:data-[state=active]:text-white"
-                                >
-                                  {tab}
-                                </TabsTrigger>
-                              ))}
-                            </TabsList>
+                            <div className="flex flex-wrap items-center gap-3">
+                              <div className="flex bg-gray-100 dark:bg-gray-700/60 rounded-xl p-1 h-auto shrink-0">
+                                {(["temperature", "ampere"] as const).map((metric) => (
+                                  <button
+                                    key={metric}
+                                    type="button"
+                                    onClick={() => setHistoricalBoilerMetric(metric)}
+                                    className={`text-gray-500 dark:text-gray-400 rounded-lg text-xs font-medium h-8 px-4 transition-colors ${
+                                      historicalBoilerMetric === metric
+                                        ? "bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm"
+                                        : "hover:text-gray-700 dark:hover:text-gray-300"
+                                    }`}
+                                  >
+                                    {metric === "temperature" ? "Temperature" : "Ampere"}
+                                  </button>
+                                ))}
+                              </div>
+                              <TabsList className="bg-gray-100 dark:bg-gray-700/60 rounded-xl p-1 h-auto">
+                                {["Boiler 1", "Boiler 2", "Boiler 3"].map(tab => (
+                                  <TabsTrigger
+                                    key={tab}
+                                    value={tab}
+                                    className="text-gray-500 dark:text-gray-400 rounded-lg text-xs font-medium h-8 px-4 transition-colors data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:hover:text-gray-300 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-800 data-[state=active]:text-gray-900 dark:data-[state=active]:text-white"
+                                  >
+                                    {tab}
+                                  </TabsTrigger>
+                                ))}
+                              </TabsList>
+                            </div>
                           </div>
                           {["Boiler 1", "Boiler 2", "Boiler 3"].map(tab => (
                             <TabsContent key={tab} value={tab} className="mt-0 outline-none">
                               <div className="h-[300px] w-full pt-4">
                                 <ResponsiveContainer width="100%" height="100%">
-                                  <LineChart data={MINUTE_DATA} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                                    <XAxis dataKey="time" tick={{ fontSize: 10 }} tickMargin={10} />
-                                    <YAxis tick={{ fontSize: 10 }} label={{ value: 'Temperature', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#64748b', fontSize: 12, fontWeight: 600 } }} />
-                                    <Tooltip contentStyle={{ backgroundColor: "rgba(0,0,0,0.8)", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.1)" }} itemStyle={{ fontSize: 12, color: "#fff" }} />
-                                    <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
-                                    <ReferenceLine y={190} stroke="#ef4444" strokeDasharray="3 3" label={{ position: 'insideBottomLeft', value: 'MIN', fill: '#ef4444', fontSize: 10 }} />
-                                    <ReferenceLine y={230} stroke="#ef4444" strokeDasharray="3 3" label={{ position: 'insideTopLeft', value: 'MAX', fill: '#ef4444', fontSize: 10 }} />
-                                    <Line type="monotone" dataKey={tab === "Boiler 1" ? "temp1_b1" : tab === "Boiler 2" ? "temp1_b2" : "temp1_b3"} name="Actual Temp 1" stroke="#f97316" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-                                    <Line type="monotone" dataKey={tab === "Boiler 1" ? "temp2_b1" : tab === "Boiler 2" ? "temp2_b2" : "temp2_b3"} name="Actual Temp 2" stroke="#ef4444" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-                                    <Line type="monotone" dataKey="none_max" name="MAX" stroke="#ef4444" strokeDasharray="3 3" strokeWidth={2} dot={false} activeDot={false} />
-                                    <Line type="monotone" dataKey="none_min" name="MIN" stroke="#ef4444" strokeDasharray="3 3" strokeWidth={2} dot={false} activeDot={false} />
-                                  </LineChart>
+                                  {historicalBoilerMetric === "temperature" ? (
+                                    <LineChart data={MINUTE_DATA} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
+                                      <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
+                                      <XAxis dataKey="time" tick={{ fontSize: 10 }} tickMargin={10} />
+                                      <YAxis tick={{ fontSize: 10 }} label={{ value: 'Temperature', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#64748b', fontSize: 12, fontWeight: 600 } }} />
+                                      <Tooltip contentStyle={{ backgroundColor: "rgba(0,0,0,0.8)", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.1)" }} itemStyle={{ fontSize: 12, color: "#fff" }} />
+                                      <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
+                                      <ReferenceLine y={190} stroke="#ef4444" strokeDasharray="3 3" label={{ position: 'insideBottomLeft', value: 'MIN', fill: '#ef4444', fontSize: 10 }} />
+                                      <ReferenceLine y={230} stroke="#ef4444" strokeDasharray="3 3" label={{ position: 'insideTopLeft', value: 'MAX', fill: '#ef4444', fontSize: 10 }} />
+                                      <Line type="monotone" dataKey={tab === "Boiler 1" ? "temp1_b1" : tab === "Boiler 2" ? "temp1_b2" : "temp1_b3"} name="Actual Temp 1" stroke="#f97316" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                                      <Line type="monotone" dataKey={tab === "Boiler 1" ? "temp2_b1" : tab === "Boiler 2" ? "temp2_b2" : "temp2_b3"} name="Actual Temp 2" stroke="#ef4444" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                                      <Line type="monotone" dataKey="none_max" name="MAX" stroke="#ef4444" strokeDasharray="3 3" strokeWidth={2} dot={false} activeDot={false} />
+                                      <Line type="monotone" dataKey="none_min" name="MIN" stroke="#ef4444" strokeDasharray="3 3" strokeWidth={2} dot={false} activeDot={false} />
+                                    </LineChart>
+                                  ) : (
+                                    <LineChart data={MINUTE_DATA} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
+                                      <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
+                                      <XAxis dataKey="time" tick={{ fontSize: 10 }} tickMargin={10} />
+                                      <YAxis tick={{ fontSize: 10 }} domain={[5, 25]} label={{ value: 'Ampere (A)', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#f59e0b', fontSize: 12, fontWeight: 600 } }} />
+                                      <Tooltip contentStyle={{ backgroundColor: "rgba(0,0,0,0.8)", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.1)" }} itemStyle={{ fontSize: 12, color: "#fff" }} />
+                                      <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
+                                      <ReferenceLine y={10} stroke="#10b981" strokeDasharray="3 3" label={{ position: 'insideBottomLeft', value: 'MIN', fill: '#10b981', fontSize: 10 }} />
+                                      <ReferenceLine y={20} stroke="#ef4444" strokeDasharray="3 3" label={{ position: 'insideTopLeft', value: 'MAX', fill: '#ef4444', fontSize: 10 }} />
+                                      <Line type="monotone" dataKey={tab === "Boiler 1" ? "amp_b1" : tab === "Boiler 2" ? "amp_b2" : "amp_b3"} name="Ampere (A)" stroke="#f59e0b" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                                      <Line type="monotone" dataKey="none_max" name="MAX" stroke="#ef4444" strokeDasharray="3 3" strokeWidth={2} dot={false} activeDot={false} />
+                                      <Line type="monotone" dataKey="none_min" name="MIN" stroke="#10b981" strokeDasharray="3 3" strokeWidth={2} dot={false} activeDot={false} />
+                                    </LineChart>
+                                  )}
                                 </ResponsiveContainer>
                               </div>
                             </TabsContent>

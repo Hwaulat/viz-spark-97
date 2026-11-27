@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Panel } from "@/components/panel";
-import { Activity, Thermometer, Gauge, ArrowRight, Flame, Zap, Power, Filter, Waves } from "lucide-react";
-import { BOILERS } from "@/lib/mock-data";
+import { Activity, Thermometer, Gauge, ArrowRight, Flame, Zap, Power, Filter, Waves, Fuel } from "lucide-react";
+import { BOILERS, OVEN_CED_SHARED, type OvenCedKey } from "@/lib/mock-data";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { OvenCedLayoutDialogContent } from "@/components/oven-ced-layout-dialog";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Legend, BarChart, Bar, Cell } from "recharts";
-import OvenCEDLayoutPng from "@/assets/Oven-CED-Layout.png";
 
 export const Route = createFileRoute("/monitoring-area/")({
   head: () => ({
@@ -128,6 +128,7 @@ function AreaCard({ area }: { area: AreaDef }) {
   const isPtedWrapper = area.type === "pted-wrapper";
   const [bagFilterTab, setBagFilterTab] = useState("pre-treatment");
   const [layoutDialogOpen, setLayoutDialogOpen] = useState(false);
+  const [layoutDialogTab, setLayoutDialogTab] = useState<OvenCedKey>("oven-1");
 
   const getLimitColor = (val: string | number | undefined, min: number, max: number, defaultClass: string = "text-foreground", okClass?: string) => {
     if (val === undefined) return defaultClass;
@@ -183,33 +184,78 @@ function AreaCard({ area }: { area: AreaDef }) {
                 </div>
               </div>
 
-              <div className="mt-4 w-full">
-                <div className="flex flex-col gap-2.5 w-full">
-                  <div className="bg-secondary/30 border border-border/50 rounded-lg flex">
-                    <div className="flex-1 p-2 flex flex-col gap-1 border-r border-border/50">
-                      <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground font-medium uppercase tracking-wider">
-                        <Activity className="w-3 h-3 text-muted-foreground/70" /> Status
-                      </div>
-                      <div className="pl-4.5 mt-0.5">
-                        <span className={`text-[9px] sm:text-[10px] xl:text-[11px] px-1.5 sm:px-2 py-0.5 rounded font-bold ${b.running ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'}`}>
-                          {b.running ? "ON" : "OFF"}
+              <div className="mt-3 grid grid-cols-2 gap-2 w-full">
+                {[
+                  {
+                    key: "burner",
+                    label: "Fire Burner",
+                    active: b.fireBurner,
+                    onTime: b.burnerOnTime,
+                    offTime: b.burnerOffTime,
+                    icon: Flame,
+                    activeIcon: "text-orange-500",
+                    activeBadge: "bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400",
+                  },
+                  {
+                    key: "pump",
+                    label: "Motor Pump",
+                    active: b.motorPump,
+                    onTime: b.pumpOnTime,
+                    offTime: b.pumpOffTime,
+                    icon: Activity,
+                    activeIcon: "text-emerald-500",
+                    activeBadge: "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400",
+                  },
+                ].map((status) => {
+                  const StatusIcon = status.icon;
+                  return (
+                    <div
+                      key={status.key}
+                      className="bg-secondary/30 border border-border/50 rounded-lg flex flex-col min-w-0"
+                    >
+                      <div className="flex items-center justify-between gap-1 px-2 py-1.5 border-b border-border/50">
+                        <span className="flex items-center gap-1 text-[9px] sm:text-[10px] text-muted-foreground font-semibold uppercase tracking-wider min-w-0">
+                          <StatusIcon
+                            className={`w-3 h-3 shrink-0 ${status.active ? status.activeIcon : "text-muted-foreground/50"}`}
+                          />
+                          <span className="truncate">{status.label}</span>
+                        </span>
+                        <span
+                          className={`text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded font-bold shrink-0 ${status.active
+                              ? status.activeBadge
+                              : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                            }`}
+                        >
+                          {status.active ? "ON" : "OFF"}
                         </span>
                       </div>
-                    </div>
-                    <div className="flex-1 p-2 flex flex-col gap-1 border-r border-border/50">
-                      <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground font-medium uppercase tracking-wider">
-                        <Power className={`w-3 h-3 ${b.running ? 'text-emerald-500' : 'text-muted-foreground/50'}`} /> ON
+                      <div className="flex">
+                        <div className="flex-1 p-1.5 sm:p-2 flex flex-col gap-0.5 border-r border-border/50 min-w-0">
+                          <div className="flex items-center gap-1 text-[9px] text-muted-foreground font-medium uppercase tracking-wider">
+                            <Power
+                              className={`w-2.5 h-2.5 shrink-0 ${status.active ? "text-emerald-500" : "text-muted-foreground/50"}`}
+                            />{" "}
+                            ON
+                          </div>
+                          <div className="text-xs sm:text-sm font-mono font-bold text-foreground truncate">
+                            {status.active ? status.onTime : "—"}
+                          </div>
+                        </div>
+                        <div className="flex-1 p-1.5 sm:p-2 flex flex-col gap-0.5 min-w-0">
+                          <div className="flex items-center gap-1 text-[9px] text-muted-foreground font-medium uppercase tracking-wider">
+                            <Power
+                              className={`w-2.5 h-2.5 shrink-0 ${!status.active ? "text-red-500" : "text-muted-foreground/50"}`}
+                            />{" "}
+                            OFF
+                          </div>
+                          <div className="text-xs sm:text-sm font-mono font-bold text-foreground truncate">
+                            {!status.active ? status.offTime : "—"}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-sm font-mono font-bold text-foreground pl-4.5">{b.running ? b.onTime : '—'}</div>
                     </div>
-                    <div className="flex-1 p-2 flex flex-col gap-1">
-                      <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground font-medium uppercase tracking-wider">
-                        <Power className={`w-3 h-3 ${!b.running ? 'text-red-500' : 'text-muted-foreground/50'}`} /> OFF
-                      </div>
-                      <div className="text-sm font-mono font-bold text-foreground pl-4.5">{!b.running ? b.offTime : '—'}</div>
-                    </div>
-                  </div>
-                </div>
+                  );
+                })}
               </div>
 
             </div>
@@ -329,7 +375,7 @@ function AreaCard({ area }: { area: AreaDef }) {
       )}
 
       {area.type === "oven" && area.oven && (
-        <div className={`grid gap-2 mt-2 ${area.id === "oven-ced" ? 'grid-cols-3' : (area.oven.extraCard ? 'grid-cols-4' : 'grid-cols-3')}`}>
+        <div className={`grid gap-2 mt-2 ${area.id === "oven-ced" ? 'grid-cols-2 sm:grid-cols-4' : (area.oven.extraCard ? 'grid-cols-4' : 'grid-cols-3')}`}>
           <div className="rounded bg-secondary/50 p-2 border border-border/50 flex flex-col justify-center items-center text-center">
             <span className="text-[10px] text-muted-foreground uppercase tracking-widest mb-1 flex items-center gap-1"><Zap className="h-3 w-3" /> Power Panel</span>
             <div className="flex items-baseline gap-1">
@@ -339,7 +385,19 @@ function AreaCard({ area }: { area: AreaDef }) {
               <span className="text-[10px] text-muted-foreground">kWh</span>
             </div>
           </div>
-          
+
+          {area.id === "oven-ced" && (
+            <div className="rounded bg-secondary/50 p-2 border border-border/50 flex flex-col justify-center items-center text-center">
+              <span className="text-[10px] text-muted-foreground uppercase tracking-widest mb-1 flex items-center gap-1"><Fuel className="h-3 w-3 shrink-0" /> Gas Flow</span>
+              <div className="flex items-baseline justify-center flex-wrap gap-x-1">
+                <span className={`text-xl font-bold font-mono ${area.oven.running ? "text-emerald-500" : "text-muted-foreground"}`}>
+                  {OVEN_CED_SHARED.gasFlow}
+                </span>
+                <span className="text-[10px] text-muted-foreground">MMBTU/m</span>
+              </div>
+            </div>
+          )}
+
           {area.id !== "oven-ced" && (
             <>
               <div className="rounded bg-secondary/50 p-2 border border-border/50 flex flex-col justify-center items-center text-center">
@@ -371,42 +429,14 @@ function AreaCard({ area }: { area: AreaDef }) {
 
           {area.id === "oven-ced" && (
             <Dialog open={layoutDialogOpen} onOpenChange={setLayoutDialogOpen}>
-              <div 
+              <div
                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); setLayoutDialogOpen(true); }}
                 className="rounded bg-blue-500 hover:bg-blue-600 transition-colors p-2 border border-blue-500/50 flex flex-col justify-center items-center text-center cursor-pointer shadow-sm text-white"
               >
-                <span className="text-[10px] font-bold uppercase tracking-widest text-center mt-1">Layout<br/>Diagram</span>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-center mt-1">Layout<br />Diagram</span>
               </div>
               <DialogContent onClick={(e) => e.stopPropagation()} className="max-w-[90vw] lg:max-w-[1200px] w-full p-6 bg-background border-border">
-                <DialogHeader>
-                  <DialogTitle>Oven CED - Layout Diagram & Temperatures</DialogTitle>
-                </DialogHeader>
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-2">
-                    <h3 className="font-semibold text-xs text-muted-foreground uppercase tracking-widest">Temperature Summary</h3>
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                      {[
-                        { name: "Supply 1", val: area.oven.temp1 },
-                        { name: "Return 1", val: area.oven.temp2 },
-                        { name: "Supply 2", val: area.oven.temp3 },
-                        { name: "Return 2", val: area.oven.temp4 },
-                        { name: "Supply 3", val: area.oven.temp5 },
-                        { name: "Return 3", val: area.oven.temp6 },
-                      ].map(t => (
-                        <div key={t.name} className="rounded-lg bg-secondary/50 p-2 border border-border/50 flex flex-col items-center justify-center text-center">
-                          <span className="text-[9px] uppercase tracking-widest text-muted-foreground mb-0.5">{t.name}</span>
-                          <div className="flex items-baseline gap-0.5">
-                            <span className={`text-lg font-bold font-mono ${getLimitColor(t.val, 180, 190, "text-emerald-500", "text-emerald-500")}`}>{t.val}</span>
-                            <span className="text-[9px] text-muted-foreground">°C</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="bg-black/90 p-2 rounded-lg flex items-center justify-center border border-zinc-800">
-                    <img src={OvenCEDLayoutPng} alt="Oven CED Layout" className="w-full h-auto max-h-[60vh] object-contain rounded" />
-                  </div>
-                </div>
+                <OvenCedLayoutDialogContent activeTab={layoutDialogTab} onTabChange={setLayoutDialogTab} />
               </DialogContent>
             </Dialog>
           )}

@@ -44,7 +44,7 @@ export interface StatCardItem {
 
 interface StatCardGridProps {
   items: StatCardItem[];
-  columns?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  columns?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   className?: string;
 }
 
@@ -56,6 +56,7 @@ const colsMap: Record<number, string> = {
   5: 'grid-cols-1 sm:grid-cols-3 lg:grid-cols-5',
   6: 'grid-cols-2 md:grid-cols-3 xl:grid-cols-6',
   7: 'grid-cols-2 md:grid-cols-4 xl:grid-cols-7',
+  8: 'grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8',
 };
 
 export function StatCard(item: StatCardItem) {
