@@ -58,9 +58,57 @@ const NEW_LOG_HISTORY = [
 
 
 
-function OvenDetailContent({ id }: { id: string }) {
+type OvenCedKey = "oven-1" | "oven-2";
+
+const OVEN_CED_SHARED = {
+  baseKw: 60,
+  baseVolt: 385,
+  gasFlow: "185",
+  timeOn: "06:00",
+  timeOff: "--:--",
+  totalDuration: "8h 15m",
+  running: true,
+  kwh: "165",
+};
+
+const OVEN_CED_CONFIG: Record<OvenCedKey, {
+  label: string;
+  tempOffset: number;
+  amp: { min: string; act: string; max: string };
+  zones: { name: string; val: string; limit: [number, number]; isSupply: boolean }[];
+}> = {
+  "oven-1": {
+    label: "Oven 1",
+    tempOffset: 0,
+    amp: { min: "140", act: "155", max: "170" },
+    zones: [
+      { name: "SUPPLY 1", val: "182.0", limit: [180, 190], isSupply: true },
+      { name: "RETURN 1", val: "179.0", limit: [180, 190], isSupply: false },
+      { name: "SUPPLY 2", val: "180.5", limit: [180, 190], isSupply: true },
+      { name: "RETURN 2", val: "181.2", limit: [180, 190], isSupply: false },
+      { name: "SUPPLY 3", val: "178.5", limit: [180, 190], isSupply: true },
+      { name: "RETURN 3", val: "183.0", limit: [180, 190], isSupply: false },
+    ],
+  },
+  "oven-2": {
+    label: "Oven 2",
+    tempOffset: 1.8,
+    amp: { min: "132", act: "148", max: "165" },
+    zones: [
+      { name: "SUPPLY 1", val: "184.2", limit: [180, 190], isSupply: true },
+      { name: "RETURN 1", val: "181.5", limit: [180, 190], isSupply: false },
+      { name: "SUPPLY 2", val: "182.8", limit: [180, 190], isSupply: true },
+      { name: "RETURN 2", val: "180.4", limit: [180, 190], isSupply: false },
+      { name: "SUPPLY 3", val: "181.0", limit: [180, 190], isSupply: true },
+      { name: "RETURN 3", val: "182.6", limit: [180, 190], isSupply: false },
+    ],
+  },
+};
+
+function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedTab?: OvenCedKey }) {
   const [timeFilter, setTimeFilter] = useState<"daily" | "monthly" | "yearly">("daily");
   const [tempTab, setTempTab] = useState<"temp1" | "temp2" | "temp3" | "temp4" | "temp5" | "temp6">("temp1");
+  const cedConfig = OVEN_CED_CONFIG[ovenCedTab];
 
   const ovenData = useMemo(() => {
     let baseKw = 50;
@@ -80,9 +128,10 @@ function OvenDetailContent({ id }: { id: string }) {
       elec = { amp: { min: "130", act: "145", max: "160" }, volt: { min: "375", act: "382", max: "395" }, kw: "52", kwh: "140", kvar: "15", kvarh: "35", pf: "0.96", h2: "0.4" };
     } else if (id === "oven-ced") {
       name = "Oven CED";
-      baseKw = 60;
+      baseKw = OVEN_CED_SHARED.baseKw;
+      baseVolt = OVEN_CED_SHARED.baseVolt;
       standard = 180;
-      elec = { amp: { min: "140", act: "155", max: "170" }, volt: { min: "378", act: "385", max: "398" }, kw: "60", kwh: "165", kvar: "18", kvarh: "42", pf: "0.94", h2: "0.6" };
+      elec = { amp: { min: "140", act: "155", max: "170" }, volt: { min: "378", act: "385", max: "398" }, kw: "60", kwh: OVEN_CED_SHARED.kwh, kvar: "18", kvarh: "42", pf: "0.94", h2: "0.6" };
     }
 
     const data = timeFilter === "daily"
@@ -106,29 +155,46 @@ function OvenDetailContent({ id }: { id: string }) {
   const tempMin = Math.min(temp1Min, temp2Min);
   const tempMax = Math.max(temp1Max, temp2Max);
 
-  const chartData = data.map((d: any) => ({
-    ...d,
-    temp3: d.temp3 || +(d.temp1 + (Math.random() * 2 - 1)).toFixed(1),
-    temp4: d.temp4 || +(d.temp1 + (Math.random() * 2 - 1)).toFixed(1),
-    temp5: d.temp5 || +(d.temp1 + (Math.random() * 2 - 1)).toFixed(1),
-    temp6: d.temp6 || +(d.temp1 + (Math.random() * 2 - 1)).toFixed(1),
-    temp1Min, temp1Max, temp2Min, temp2Max, pressureMin, pressureMax, tempMin, tempMax
-  }));
+  const chartData = useMemo(() => {
+    const ampAct = parseFloat(cedConfig.amp.act);
+    return data.map((d: any, idx: number) => {
+      const offset = id === "oven-ced" ? cedConfig.tempOffset : 0;
+      const wave = (shift: number) => Math.sin((idx + shift) / 2) * 0.8;
+      const ampVal = id === "oven-ced"
+        ? +(ampAct + Math.sin(idx / 2.2) * 6 + Math.cos(idx / 1.3) * 3).toFixed(1)
+        : d.amp;
+      return {
+        ...d,
+        amp: ampVal,
+        temp1: +(d.temp1 + offset).toFixed(1),
+        temp2: +(d.temp2 + offset).toFixed(1),
+        temp3: d.temp3 || +(d.temp1 + offset + wave(1)).toFixed(1),
+        temp4: d.temp4 || +(d.temp2 + offset + wave(2)).toFixed(1),
+        temp5: d.temp5 || +(d.temp1 + offset + wave(3)).toFixed(1),
+        temp6: d.temp6 || +(d.temp2 + offset + wave(4)).toFixed(1),
+        temp1Min, temp1Max, temp2Min, temp2Max, pressureMin, pressureMax, tempMin, tempMax
+      };
+    });
+  }, [data, id, cedConfig.tempOffset, cedConfig.amp.act, temp1Min, temp1Max, temp2Min, temp2Max, pressureMin, pressureMax, tempMin, tempMax]);
 
   return (
     <div className="animate-in fade-in duration-300 p-4 xl:p-6 space-y-8">
       {/* Summary Cards */}
       <div className="mb-6">
         <StatCardGrid
-          columns={(id === "oven-sealing" || id === "oven-topcoat") ? 5 : id === "oven-ced" ? 3 : 4}
+          columns={(id === "oven-sealing" || id === "oven-topcoat") ? 5 : 4}
           items={[
             {
               title: "",
               value: (
                 <div className="flex flex-col gap-1.5 w-full">
                   <div className="flex items-center gap-2">
-                    <span className="text-emerald-500 font-mono font-bold text-2xl">ON</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500 font-semibold tracking-wider uppercase">Running</span>
+                    <span className="text-emerald-500 font-mono font-bold text-2xl">
+                      {id === "oven-ced" ? (OVEN_CED_SHARED.running ? "ON" : "OFF") : "ON"}
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500 font-semibold tracking-wider uppercase">
+                      {id === "oven-ced" ? (OVEN_CED_SHARED.running ? "Running" : "Stopped") : "Running"}
+                    </span>
                     <Link to="/monitoring-area/oven-log-history" className="text-xs text-blue-500 hover:text-blue-600 italic underline ml-auto transition-colors">
                       Log history
                     </Link>
@@ -136,15 +202,15 @@ function OvenDetailContent({ id }: { id: string }) {
                   <div className="grid grid-cols-3 gap-x-2 gap-y-1 text-xs font-mono mt-1">
                     <div className="flex flex-col">
                       <span className="text-muted-foreground/70 text-[9px] uppercase">Time ON</span>
-                      <span className="font-bold text-emerald-500 text-sm">06:00</span>
+                      <span className="font-bold text-emerald-500 text-sm">{id === "oven-ced" ? OVEN_CED_SHARED.timeOn : "06:00"}</span>
                     </div>
                     <div className="flex flex-col">
                       <span className="text-muted-foreground/70 text-[9px] uppercase">Time OFF</span>
-                      <span className="font-bold text-rose-500 text-sm">--:--</span>
+                      <span className="font-bold text-rose-500 text-sm">{id === "oven-ced" ? OVEN_CED_SHARED.timeOff : "--:--"}</span>
                     </div>
                     <div className="flex flex-col">
                       <span className="text-muted-foreground/70 text-[9px] uppercase">Total Duration</span>
-                      <span className="font-bold text-foreground text-sm">8h 15m</span>
+                      <span className="font-bold text-foreground text-sm">{id === "oven-ced" ? OVEN_CED_SHARED.totalDuration : "8h 15m"}</span>
                     </div>
                   </div>
                 </div>
@@ -167,6 +233,20 @@ function OvenDetailContent({ id }: { id: string }) {
               icon: <Zap />,
               iconBg: "bg-amber-500/10 text-amber-500",
             },
+            ...(id === "oven-ced" ? [{
+              title: "Gas Flow",
+              value: (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-foreground font-mono font-bold text-3xl">{OVEN_CED_SHARED.gasFlow}</span>
+                    <span className="text-sm text-muted-foreground font-normal">MMBTU/m</span>
+                  </div>
+                </div>
+              ),
+              variant: "stat-side" as const,
+              icon: <Fuel />,
+              iconBg: "bg-emerald-500/10 text-emerald-500",
+            }] : []),
             ...(id === "oven-sealing" ? [
               {
                 title: "Sealing 1",
@@ -280,31 +360,42 @@ function OvenDetailContent({ id }: { id: string }) {
       {id === "oven-ced" && (
         <div className="mb-6">
           <StatCardGrid
-            columns={6}
+            columns={7}
             items={[
-              { name: "SUPPLY 1", val: "182.0", limit: [180, 190], isSupply: true },
-              { name: "RETURN 1", val: "179.0", limit: [180, 190], isSupply: false },
-              { name: "SUPPLY 2", val: "180.5", limit: [180, 190], isSupply: true },
-              { name: "RETURN 2", val: "181.2", limit: [180, 190], isSupply: false },
-              { name: "SUPPLY 3", val: "178.5", limit: [180, 190], isSupply: true },
-              { name: "RETURN 3", val: "183.0", limit: [180, 190], isSupply: false },
-            ].map(t => ({
-              title: t.name,
-              value: (
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-baseline gap-1">
-                    <span className={`font-mono font-bold text-3xl ${parseFloat(t.val) < t.limit[0] || parseFloat(t.val) > t.limit[1] ? 'text-destructive' : 'text-emerald-500'}`}>{t.val}</span>
-                    <span className="text-sm text-muted-foreground font-normal">°C</span>
-                  </div>
-                  {t.isSupply && (
-                    <div className="flex gap-3 text-[10px] font-mono font-semibold items-center">
-                      <span className="text-blue-500/90">Standard: {standard}°C</span>
+              {
+                title: "AMPERE",
+                value: (
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-baseline gap-1 whitespace-nowrap">
+                      <span className="font-mono font-bold text-2xl xl:text-[22px] 2xl:text-3xl text-amber-500">{cedConfig.amp.act}</span>
+                      <span className="text-sm text-muted-foreground font-normal">A</span>
                     </div>
-                  )}
-                </div>
-              ),
-              variant: "stat-side",
-            }))}
+                    <div className="flex gap-2 text-[10px] font-mono font-semibold items-center flex-wrap">
+                      <span className="text-emerald-500/90">MIN: {cedConfig.amp.min}</span>
+                      <span className="text-rose-500/90">MAX: {cedConfig.amp.max}</span>
+                    </div>
+                  </div>
+                ),
+                variant: "stat-side" as const,
+              },
+              ...cedConfig.zones.map(t => ({
+                title: t.name,
+                value: (
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-baseline gap-1 whitespace-nowrap">
+                      <span className={`font-mono font-bold text-2xl xl:text-[22px] 2xl:text-3xl ${parseFloat(t.val) < t.limit[0] || parseFloat(t.val) > t.limit[1] ? 'text-destructive' : 'text-emerald-500'}`}>{t.val}</span>
+                      <span className="text-sm text-muted-foreground font-normal">°C</span>
+                    </div>
+                    {t.isSupply && (
+                      <div className="flex gap-3 text-[10px] font-mono font-semibold items-center">
+                        <span className="text-blue-500/90">Standard: {standard}°C</span>
+                      </div>
+                    )}
+                  </div>
+                ),
+                variant: "stat-side" as const,
+              })),
+            ]}
           />
         </div>
       )}
@@ -313,7 +404,7 @@ function OvenDetailContent({ id }: { id: string }) {
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div>
             <h2 className="text-xl font-bold tracking-tight text-foreground">Overview Trends</h2>
-            <p className="text-sm text-muted-foreground mt-1">Energy, gas, and power trends for {name}.</p>
+            <p className="text-sm text-muted-foreground mt-1">Energy, gas, and power trends for {id === "oven-ced" ? `${name} (${cedConfig.label})` : name}.</p>
           </div>
           <div className="flex bg-gray-100 dark:bg-gray-700/60 rounded-xl p-1 h-auto shrink-0">
             {(["daily", "monthly", "yearly"] as const).map((t) => (
@@ -378,6 +469,50 @@ function OvenDetailContent({ id }: { id: string }) {
               </ResponsiveContainer>
             </div>
           </div>
+
+          {/* Ampere Trend (Oven CED - Full Container Width) */}
+          {id === "oven-ced" && (
+            <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col lg:col-span-2">
+              <div>
+                <h2 className="text-xl font-bold tracking-tight text-foreground">Ampere Trend</h2>
+              </div>
+              <div className="h-[250px] mt-6 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                    <XAxis dataKey="time" stroke="hsl(var(--muted-foreground))" fontSize={11} tickMargin={8} />
+                    <YAxis
+                      stroke="hsl(var(--muted-foreground))"
+                      fontSize={11}
+                      domain={[Math.floor(parseFloat(cedConfig.amp.min) - 10), Math.ceil(parseFloat(cedConfig.amp.max) + 10)]}
+                      tickFormatter={(val) => val.toFixed(0)}
+                      label={{ value: 'Ampere (A)', angle: -90, position: 'insideLeft', style: { textAnchor: 'middle', fill: '#f59e0b', fontSize: 12, fontWeight: 600 } }}
+                    />
+                    <Tooltip
+                      contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: '8px' }}
+                      itemStyle={{ color: 'hsl(var(--foreground))' }}
+                    />
+                    <Legend iconType="circle" wrapperStyle={{ fontSize: '11px' }} />
+                    <ReferenceLine
+                      y={parseFloat(cedConfig.amp.min)}
+                      stroke="#10b981"
+                      strokeDasharray="4 4"
+                      strokeWidth={1.5}
+                      label={{ position: 'insideBottomRight', value: `MIN (${cedConfig.amp.min} A)`, fill: '#10b981', fontSize: 11, fontWeight: 600 }}
+                    />
+                    <ReferenceLine
+                      y={parseFloat(cedConfig.amp.max)}
+                      stroke="#ef4444"
+                      strokeDasharray="4 4"
+                      strokeWidth={1.5}
+                      label={{ position: 'insideTopRight', value: `MAX (${cedConfig.amp.max} A)`, fill: '#ef4444', fontSize: 11, fontWeight: 600 }}
+                    />
+                    <Line type="monotone" dataKey="amp" name="Ampere (A)" stroke="#f59e0b" strokeWidth={2} dot={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
 
           {/* Temperature Trend */}
           <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col">
@@ -862,6 +997,7 @@ function MonitoringAreaDetails() {
   const [timeFilter, setTimeFilter] = useState<"daily" | "monthly" | "yearly">("daily");
   const [processDetailTab, setProcessDetailTab] = useState("pre-degreasing");
   const [logHistoryTab, setLogHistoryTab] = useState("Boiler 1");
+  const [ovenCedTab, setOvenCedTab] = useState<OvenCedKey>("oven-1");
   const [histEnergyPrice, setHistEnergyPrice] = useState(ENERGY_PRICE_PER_KWH.toString());
   const [histGasPrice, setHistGasPrice] = useState(GAS_PRICE_PER_MMBTU.toString());
 
@@ -902,44 +1038,61 @@ function MonitoringAreaDetails() {
           </h1>
         </div>
         {id === "oven-ced" && (
-          <Dialog>
-            <DialogTrigger asChild>
-              <button className="ml-auto flex items-center gap-1.5 rounded-lg border border-blue-500 bg-blue-500 px-3 py-1.5 shadow-sm hover:bg-blue-600 transition-colors text-sm font-medium text-white">
-                <Eye className="h-4 w-4" /> Layout Diagram
-              </button>
-            </DialogTrigger>
-            <DialogContent className="max-w-[90vw] lg:max-w-[1200px] w-full p-6 bg-background border-border">
-              <DialogHeader>
-                <DialogTitle>Oven CED - Layout Diagram & Temperatures</DialogTitle>
-              </DialogHeader>
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                  <h3 className="font-semibold text-xs text-muted-foreground uppercase tracking-widest">Temperature Summary</h3>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    {[
-                      { name: "Supply 1", val: 182.0 },
-                      { name: "Return 1", val: 179.0 },
-                      { name: "Supply 2", val: 180.5 },
-                      { name: "Return 2", val: 181.2 },
-                      { name: "Supply 3", val: 178.5 },
-                      { name: "Return 3", val: 183.0 },
-                    ].map(t => (
-                      <div key={t.name} className="rounded-lg bg-secondary/50 p-2 border border-border/50 flex flex-col items-center justify-center text-center">
-                        <span className="text-[9px] uppercase tracking-widest text-muted-foreground mb-0.5">{t.name}</span>
-                        <div className="flex items-baseline gap-0.5">
-                          <span className={`text-lg font-bold font-mono ${t.val >= 180 && t.val <= 190 ? "text-emerald-500" : "text-destructive"}`}>{t.val.toFixed(1)}</span>
-                          <span className="text-[9px] text-muted-foreground">°C</span>
-                        </div>
-                      </div>
-                    ))}
+          <div className="ml-auto flex items-center gap-3 flex-wrap">
+            <RawTabs
+              value={ovenCedTab}
+              onValueChange={(value) => setOvenCedTab(value as OvenCedKey)}
+            >
+              <TabsList className="bg-gray-100 dark:bg-gray-700/60 rounded-xl p-1 h-auto">
+                <TabsTrigger
+                  value="oven-1"
+                  className="text-gray-500 dark:text-gray-400 rounded-lg text-xs data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:hover:text-gray-300 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-800 data-[state=active]:text-gray-900 dark:data-[state=active]:text-white h-8 px-4 font-medium transition-colors"
+                >
+                  Oven 1
+                </TabsTrigger>
+                <TabsTrigger
+                  value="oven-2"
+                  className="text-gray-500 dark:text-gray-400 rounded-lg text-xs data-[state=inactive]:hover:text-gray-700 dark:data-[state=inactive]:hover:text-gray-300 data-[state=active]:bg-white dark:data-[state=active]:bg-gray-800 data-[state=active]:text-gray-900 dark:data-[state=active]:text-white h-8 px-4 font-medium transition-colors"
+                >
+                  Oven 2
+                </TabsTrigger>
+              </TabsList>
+            </RawTabs>
+            <Dialog>
+              <DialogTrigger asChild>
+                <button className="flex items-center gap-1.5 rounded-lg border border-blue-500 bg-blue-500 px-3 py-1.5 shadow-sm hover:bg-blue-600 transition-colors text-sm font-medium text-white">
+                  <Eye className="h-4 w-4" /> Layout Diagram
+                </button>
+              </DialogTrigger>
+              <DialogContent className="max-w-[90vw] lg:max-w-[1200px] w-full p-6 bg-background border-border">
+                <DialogHeader>
+                  <DialogTitle>Oven CED ({OVEN_CED_CONFIG[ovenCedTab].label}) - Layout Diagram & Temperatures</DialogTitle>
+                </DialogHeader>
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-2">
+                    <h3 className="font-semibold text-xs text-muted-foreground uppercase tracking-widest">Temperature Summary</h3>
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      {OVEN_CED_CONFIG[ovenCedTab].zones.map(t => {
+                        const valNum = parseFloat(t.val);
+                        return (
+                          <div key={t.name} className="rounded-lg bg-secondary/50 p-2 border border-border/50 flex flex-col items-center justify-center text-center">
+                            <span className="text-[9px] uppercase tracking-widest text-muted-foreground mb-0.5">{t.name}</span>
+                            <div className="flex items-baseline gap-0.5">
+                              <span className={`text-lg font-bold font-mono ${valNum >= t.limit[0] && valNum <= t.limit[1] ? "text-emerald-500" : "text-destructive"}`}>{t.val}</span>
+                              <span className="text-[9px] text-muted-foreground">°C</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="bg-black/90 p-2 rounded-lg flex items-center justify-center border border-zinc-800">
+                    <img src={OvenCEDLayoutPng} alt="Oven CED Layout Diagram" className="w-full h-auto max-h-[60vh] object-contain rounded" />
                   </div>
                 </div>
-                <div className="bg-black/90 p-2 rounded-lg flex items-center justify-center border border-zinc-800">
-                  <img src={OvenCEDLayoutPng} alt="Oven CED Layout Diagram" className="w-full h-auto max-h-[60vh] object-contain rounded" />
-                </div>
-              </div>
-            </DialogContent>
-          </Dialog>
+              </DialogContent>
+            </Dialog>
+          </div>
         )}
 
         {id === "line-tracking" && (
@@ -1000,7 +1153,7 @@ function MonitoringAreaDetails() {
         <div className="space-y-6">
           {/* Summary Card */}
           <StatCardGrid
-            columns={4}
+            columns={3}
             items={[
               {
                 title: "Gas Flow",
@@ -1022,17 +1175,6 @@ function MonitoringAreaDetails() {
                 variant: "stat-side",
                 icon: <Zap />,
                 iconBg: "bg-emerald-500/10 text-emerald-500",
-              },
-              {
-                title: "Panel Boiler Status",
-                value: (
-                  <span className={`inline-block text-sm px-3 py-1 mt-1 rounded-md font-bold ${BOILER_GAS.panelBoilerStatus === "ON" ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'}`}>
-                    {BOILER_GAS.panelBoilerStatus}
-                  </span>
-                ),
-                variant: "stat-side",
-                icon: <Power />,
-                iconBg: BOILER_GAS.panelBoilerStatus === "ON" ? "bg-emerald-500/10 text-emerald-500" : "bg-destructive/10 text-destructive",
               }
             ]}
           />
@@ -1490,7 +1632,7 @@ function MonitoringAreaDetails() {
           </div>
         </div>
       ) : ["oven-sealing", "oven-topcoat", "oven-ced"].includes(id) ? (
-        <OvenDetailContent id={id} />
+        <OvenDetailContent id={id} ovenCedTab={ovenCedTab} />
       ) : id === "bag-filter" ? (
         <div className="animate-in fade-in duration-300">
           <div className="border border-border/50 rounded-lg overflow-hidden bg-background shadow-sm">
