@@ -6,6 +6,7 @@ export const BOILERS = [1, 2, 3].map((i) => ({
   running: true,
   temp1: [185.4, 178.2, 182.9][i - 1],
   temp2: [182.1, 179.5, 181.3][i - 1],
+  ampere: [14.8, 13.6, 15.9][i - 1],
   pressure: [8.2, 7.8, 8.4][i - 1],
   runningHours: [14.5, 12.0, 15.2][i - 1],
   energy: [450, 410, 485][i - 1],

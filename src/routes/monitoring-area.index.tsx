@@ -146,13 +146,6 @@ function AreaCard({ area }: { area: AreaDef }) {
       right={
         !isPtedWrapper && (
           <div className="flex items-center gap-3">
-            {area.type === "boiler" && (
-              <div className="flex items-center gap-1 sm:gap-2">
-                <span className="text-[7px] md:text-[9px] xl:text-[11px] font-bold text-muted-foreground uppercase tracking-tighter sm:tracking-widest hidden sm:inline">Panel Burner Status</span>
-                <span className="text-[7px] md:text-[9px] xl:text-[11px] font-bold text-muted-foreground uppercase tracking-tighter sm:tracking-widest sm:hidden">Status</span>
-                <span className="text-[8px] sm:text-[10px] xl:text-[11px] px-1.5 sm:px-2.5 py-0.5 rounded font-bold bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400">ON</span>
-              </div>
-            )}
             {area.type === "oven" && area.oven && (
               <div className="flex items-center gap-1 sm:gap-2">
                 <span className="text-[7px] md:text-[9px] xl:text-[11px] font-bold text-muted-foreground uppercase tracking-tighter sm:tracking-widest">Status <span className="hidden sm:inline">Oven</span></span>
@@ -170,17 +163,39 @@ function AreaCard({ area }: { area: AreaDef }) {
         <div className="flex flex-col flex-1 gap-2 mt-2">
           {BOILERS.map((b) => (
             <div key={b.id} className="flex-1 rounded-md bg-background p-3 border border-border/50 shadow-sm flex flex-col justify-between">
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-bold flex items-center gap-1.5">
+              <div className="flex justify-between items-center gap-2 flex-wrap">
+                <span className="text-sm font-bold flex items-center gap-1.5 shrink-0">
                   <Flame className={`h-4 w-4 ${b.running ? 'text-emerald-500' : 'text-gray-400'}`} /> {b.name}
                   {b.id === 1 && <span className="ml-2 text-[11px] px-2 py-0.5 rounded font-bold bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400">OK</span>}
                   {b.id === 2 && <span className="ml-2 text-[11px] px-2 py-0.5 rounded font-bold bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400">OK</span>}
                   {b.id === 3 && <span className="ml-2 text-[11px] px-2 py-0.5 rounded font-bold bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">NG</span>}
                 </span>
 
-                <div className="flex gap-2 sm:gap-4 text-[10px] sm:text-xs font-mono items-center flex-wrap justify-end">
-                  <span className="text-muted-foreground flex items-baseline gap-1 sm:gap-2">T1 <span className={`font-bold text-base sm:text-lg xl:text-2xl ${getLimitColor(b.temp1, 175, 188, "text-foreground", "text-emerald-500")}`}>{b.temp1.toFixed(1)}°C</span></span>
-                  <span className="text-muted-foreground flex items-baseline gap-1 sm:gap-2">T2 <span className={`font-bold text-base sm:text-lg xl:text-2xl ${getLimitColor(b.temp2, 175, 188, "text-foreground", "text-emerald-500")}`}>{b.temp2.toFixed(1)}°C</span></span>
+                <div className="flex gap-2 sm:gap-3 text-[10px] sm:text-xs font-mono items-center flex-wrap justify-end">
+                  {[
+                    {
+                      label: "Ampere",
+                      value: `${b.ampere.toFixed(1)}A`,
+                      color: getLimitColor(b.ampere, 10, 20, "text-foreground", "text-emerald-500"),
+                    },
+                    {
+                      label: "T1",
+                      value: `${b.temp1.toFixed(1)}°C`,
+                      color: getLimitColor(b.temp1, 175, 188, "text-foreground", "text-emerald-500"),
+                    },
+                    {
+                      label: "T2",
+                      value: `${b.temp2.toFixed(1)}°C`,
+                      color: getLimitColor(b.temp2, 175, 188, "text-foreground", "text-emerald-500"),
+                    },
+                  ].map((metric) => (
+                    <span key={metric.label} className="text-muted-foreground flex items-baseline gap-1 sm:gap-1.5">
+                      {metric.label}{" "}
+                      <span className={`font-bold text-sm sm:text-base xl:text-xl 2xl:text-2xl ${metric.color}`}>
+                        {metric.value}
+                      </span>
+                    </span>
+                  ))}
                 </div>
               </div>
 
