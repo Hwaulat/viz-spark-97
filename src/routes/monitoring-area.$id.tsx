@@ -68,22 +68,26 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
     let baseVolt = 380;
     let name = "Oven";
     let standard = 185;
+    let gasFlow = "150";
     let elec = { amp: { min: "110", act: "125", max: "150" }, volt: { min: "370", act: "380", max: "390" }, kw: "45", kwh: "120", kvar: "12", kvarh: "30", pf: "0.95", h2: "0.5" };
 
     if (id === "oven-sealing") {
       name = "Oven Sealing";
       baseKw = 45;
       standard = 185;
+      gasFlow = "142";
     } else if (id === "oven-topcoat") {
       name = "Oven Topcoat";
       baseKw = 52;
       standard = 190;
+      gasFlow = "162";
       elec = { amp: { min: "130", act: "145", max: "160" }, volt: { min: "375", act: "382", max: "395" }, kw: "52", kwh: "140", kvar: "15", kvarh: "35", pf: "0.96", h2: "0.4" };
     } else if (id === "oven-ced") {
       name = "Oven CED";
       baseKw = OVEN_CED_SHARED.baseKw;
       baseVolt = OVEN_CED_SHARED.baseVolt;
       standard = 180;
+      gasFlow = OVEN_CED_SHARED.gasFlow;
       elec = { amp: { min: "140", act: "155", max: "170" }, volt: { min: "378", act: "385", max: "398" }, kw: "60", kwh: OVEN_CED_SHARED.kwh, kvar: "18", kvarh: "42", pf: "0.94", h2: "0.6" };
     }
 
@@ -93,10 +97,10 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
         ? ovenElecMonthlyTrend(baseKw, baseVolt)
         : ovenElecYearlyTrend(baseKw, baseVolt);
 
-    return { name, data, elec, standard };
+    return { name, data, elec, standard, gasFlow };
   }, [id, timeFilter]);
 
-  const { name, data, elec, standard } = ovenData;
+  const { name, data, elec, standard, gasFlow } = ovenData;
 
   const temp1Min = Math.min(...data.map((d: any) => d.temp1));
   const temp1Max = Math.max(...data.map((d: any) => d.temp1));
@@ -148,7 +152,7 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
       {/* Summary Cards */}
       <div className="mb-6">
         <StatCardGrid
-          columns={(id === "oven-sealing" || id === "oven-topcoat") ? 5 : 4}
+          columns={(id === "oven-sealing" || id === "oven-topcoat") ? 6 : 4}
           items={[
             {
               title: "",
@@ -199,20 +203,6 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
               icon: <Zap />,
               iconBg: "bg-amber-500/10 text-amber-500",
             },
-            ...(id === "oven-ced" ? [{
-              title: "Gas Flow",
-              value: (
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-foreground font-mono font-bold text-3xl">{OVEN_CED_SHARED.gasFlow}</span>
-                    <span className="text-sm text-muted-foreground font-normal">MMBTU/m</span>
-                  </div>
-                </div>
-              ),
-              variant: "stat-side" as const,
-              icon: <Fuel />,
-              iconBg: "bg-emerald-500/10 text-emerald-500",
-            }] : []),
             ...(id === "oven-sealing" ? [
               {
                 title: "Sealing 1",
@@ -300,6 +290,20 @@ function OvenDetailContent({ id, ovenCedTab = "oven-1" }: { id: string; ovenCedT
               variant: "stat-side" as const,
               icon: <Thermometer />,
               iconBg: "bg-blue-500/10 text-blue-500",
+            }] : []),
+            ...((id === "oven-ced" || id === "oven-sealing" || id === "oven-topcoat") ? [{
+              title: "Gas Flow",
+              value: (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-foreground font-mono font-bold text-3xl">{gasFlow}</span>
+                    <span className="text-sm text-muted-foreground font-normal">MMBTU/m</span>
+                  </div>
+                </div>
+              ),
+              variant: "stat-side" as const,
+              icon: <Fuel />,
+              iconBg: "bg-emerald-500/10 text-emerald-500",
             }] : []),
             {
               title: "Pressure",
